@@ -24,6 +24,10 @@ body.fuel-locked > :not(#fuel-auth-panel):not(script){display:none!important}
 #fuel-auth-status{color:#aaaabb;min-height:54px;margin-bottom:22px}
 #fuel-sign-in{width:100%;padding:14px;border:0;border-radius:9px;background:#ff762e;color:#17100b;font:600 15px var(--sans);cursor:pointer}
 #fuel-sign-in:disabled{opacity:.5}
+#fuel-recovery{border-top:1px solid var(--bd);margin-top:20px;padding-top:16px;font-size:13px;text-align:left}
+#fuel-recovery-tip{color:var(--muted)}
+#fuel-copy,#fuel-reload,#fuel-address{display:block;width:100%;border:1px solid var(--bd);border-radius:12px;background:var(--sur2);padding:10px 6px;margin-top:12px;color:var(--txt);font-size:14px;text-align:center}
+#fuel-copy-status{display:block;color:var(--fiber);text-align:center;margin-top:4px}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 .sync-dot{width:5px;height:5px;border-radius:50%;background:var(--dim);transition:background .3s}
 .sync-dot.ok{background:var(--fiber)}.sync-dot.err{background:var(--warn)}
@@ -275,6 +279,13 @@ textarea.h2h-txt::placeholder{color:var(--dim)}
   <h1 id="fuel-auth-title">Sign in to FUEL</h1>
   <p id="fuel-auth-status" role="status">Checking your session…</p>
   <button id="fuel-sign-in" type="button" disabled>Continue with Google</button>
+  <div id="fuel-recovery" hidden>
+    <p id="fuel-recovery-tip">On iPhone, copy the link, open Safari, paste it into the address bar and tap Go. Then choose Continue with Google.</p>
+    <button type="button" id="fuel-copy">Copy FUEL link</button>
+    <input id="fuel-address" readonly aria-label="FUEL address" hidden value="https://joshh031.github.io/fuel/">
+    <span id="fuel-copy-status" role="status"></span>
+  </div>
+  <button id="fuel-reload" type="button" hidden onclick="location.reload()">Reload FUEL</button>
   <noscript>JavaScript is required to sign in securely.</noscript>
 </section>
 <div class="app">
@@ -596,10 +607,15 @@ const BASE_T={cal:2100,prot:150,carb:180,fat:80,fiber:35,water:8};
 try{const _sv=JSON.parse(localStorage.getItem('fuel_targets')||'{}');['cal','prot','carb','fat','fiber','water'].forEach(k=>{const n=parseInt(_sv[k]);if(n>0)BASE_T[k]=n;});}catch(e){}
 let T={...BASE_T};
 const ACTIVITY_MODE_KEY='fuel_activity_mode';
-let activityMode=localStorage.getItem(ACTIVITY_MODE_KEY)==='adjusted'?'adjusted':'fixed';
+let activityMode='fixed';
+try{if(localStorage.getItem(ACTIVITY_MODE_KEY)==='adjusted')activityMode='adjusted';}catch{}
+function saveSetting(key,value){
+  try{localStorage.setItem(key,value);return true;}
+  catch{showToast('Storage unavailable. Changes apply only until you close FUEL.',4500);return false;}
+}
 function setActivityMode(mode){
   activityMode=mode==='adjusted'?'adjusted':'fixed';
-  localStorage.setItem(ACTIVITY_MODE_KEY,activityMode);
+  saveSetting(ACTIVITY_MODE_KEY,activityMode);
   syncActivityModeUI();
   applyExercise();updateDash();
 }
@@ -1430,9 +1446,9 @@ refreshRemBtn();
 function closeTargets(){document.getElementById('tgt-overlay').classList.remove('on');}
 function saveTargets(){
 ['cal','prot','carb','fat','fiber','water'].forEach(k=>{const n=parseInt(document.getElementById('tg-'+k).value);if(n>0)BASE_T[k]=n;});
-localStorage.setItem('fuel_targets',JSON.stringify({cal:BASE_T.cal,prot:BASE_T.prot,carb:BASE_T.carb,fat:BASE_T.fat,fiber:BASE_T.fiber,water:BASE_T.water}));
+const saved=saveSetting('fuel_targets',JSON.stringify({cal:BASE_T.cal,prot:BASE_T.prot,carb:BASE_T.carb,fat:BASE_T.fat,fiber:BASE_T.fiber,water:BASE_T.water}));
 applyExercise();updateDash();
-closeTargets();showToast('Targets updated');
+closeTargets();if(saved)showToast('Targets updated');
 }
 document.getElementById('tgt-overlay').addEventListener('click',function(e){if(e.target===this)closeTargets();});
 
@@ -1569,6 +1585,30 @@ function showToast(msg,dur){const t=document.getElementById('toast');t.textConte
 
 syncActivityModeUI();
 </script>
-<script type="module" src="fuel-auth.js?v=20261024"></script>
+<script>
+// Keep recovery available even if the sign-in library never finishes loading.
+const recovery=byId('fuel-recovery');
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.standalone||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))recovery.hidden=false;
+byId('fuel-copy').addEventListener('click',async()=>{
+  const address=byId('fuel-address');
+  try{
+    await navigator.clipboard.writeText(address.value);
+    byId('fuel-copy-status').textContent='Copied. Paste it into Safari.';
+  }catch{
+    address.hidden=false;address.focus();address.select();
+    byId('fuel-copy-status').textContent='Press and hold the address to copy it.';
+  }
+});
+function signInUnavailable(){
+  if(!window.fuelAuthReady&&document.body.classList.contains('fuel-locked')){
+    byId('fuel-auth-status').textContent='Sign-in hasn’t loaded. Check your connection and reload FUEL.';
+    byId('fuel-reload').hidden=false;
+    recovery.hidden=false;
+  }
+}
+setTimeout(signInUnavailable,15000);
+</script>
+<script type="module" src="fuel-auth.js?v=20261218-2" onerror="signInUnavailable()"></script>
 </body>
 </html>
